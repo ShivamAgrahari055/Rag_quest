@@ -1,6 +1,6 @@
 """Embeddings + ChromaDB vector store.
 
-Uses Google's text-embedding-004 API (no local models). ChromaDB persists
+Uses Google's gemini-embedding-2 API (no local models). ChromaDB persists
 the vectors to disk so the index survives restarts.
 """
 from __future__ import annotations
@@ -36,7 +36,6 @@ def build_vectorstore(docs, persist_dir=VECTOR_DIR, reset: bool = True):
         embedding=embeddings,
         persist_directory=str(persist_dir),
     )
-    vs.persist()
     return vs
 
 
