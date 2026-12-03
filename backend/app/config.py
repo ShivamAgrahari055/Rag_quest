@@ -11,13 +11,15 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
+# Project root (two levels up from this file)
+ROOT = Path(__file__).resolve().parents[2]            # C:\Users\HP\Rag Quest
+
 # Load .env from the project root if present
-load_dotenv()
+load_dotenv(ROOT / ".env")
 
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-ROOT = Path(__file__).resolve().parents[2]            # C:\Users\HP\Rag Quest
 DATA_DIR = ROOT / "data" / "mwi_dataset"              # cloned dataset
 SQLITE_DB = DATA_DIR / "database" / "mwi_enterprise.db"
 DOCUMENTS_DIR = DATA_DIR / "documents"
