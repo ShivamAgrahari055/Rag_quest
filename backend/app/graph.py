@@ -89,7 +89,20 @@ def answer_node(state: AgentState):
         "- ...\n"
     )
     resp = llm.invoke([HumanMessage(content=prompt)])
-    answer = resp.content if isinstance(resp.content, str) else str(resp.content)
+    content = resp.content
+    if isinstance(content, str):
+        answer = content
+    elif isinstance(content, list):
+        # Gemini may return structured parts: [{'type':'text','text':'...'}, ...]
+        parts = []
+        for part in content:
+            if isinstance(part, dict) and part.get('type') == 'text':
+                parts.append(part.get('text', ''))
+            elif isinstance(part, str):
+                parts.append(part)
+        answer = "\n".join(parts)
+    else:
+        answer = str(content)
     return {"answer": answer, "citations": state.get("citations", [])}
 
 

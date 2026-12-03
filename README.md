@@ -15,7 +15,7 @@ memory, no conversation history, no checkpointer, and no persistent chat state**
 | Language | Python 3.12 |
 | Web framework | FastAPI + uvicorn |
 | Orchestration | LangChain + LangGraph (stateless) |
-| Embeddings / LLM | Gemini API (`text-embedding-004`, `gemini-1.5-flash`) |
+| Embeddings / LLM | Gemini API (`models/embedding-001`, `gemini-2.5-flash`) |
 | Vector store | ChromaDB (LangChain integration, persisted to disk) |
 | Structured queries | SQLite (direct `sqlite3`, no ORM) |
 | Frontend | HTML/CSS/JS |
@@ -74,7 +74,7 @@ Rag Quest/
    row ID, line number, email ID, message ID).
 2. **Merge + chunk** — all Documents are merged into one list and split into
    overlapping chunks so they fit into the embedding model.
-3. **Embed + store** — chunks are embedded with Gemini's `text-embedding-004`
+3. **Embed + store** — chunks are embedded with Gemini's `models/embedding-001`
    API and stored in ChromaDB.
 4. **Retrieve** — for each question, the app does:
    * vector similarity search in ChromaDB,

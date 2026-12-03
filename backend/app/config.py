@@ -31,8 +31,8 @@ VECTOR_DIR = ROOT / "backend" / "chroma_db"           # persisted ChromaDB
 # Gemini (API only - no local models)
 # ---------------------------------------------------------------------------
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-EMBEDDING_MODEL = "models/text-embedding-004"
-CHAT_MODEL = "gemini-1.5-flash"
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "models/embedding-001")
+CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.5-flash-lite")
 
 # ---------------------------------------------------------------------------
 # Chunking / retrieval
