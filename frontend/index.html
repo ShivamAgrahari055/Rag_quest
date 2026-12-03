@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MWI RAG Quest</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>MWI RAG Quest</h1>
+    <p>Stateless question-answering over the Media Wave Interactive dataset</p>
+  </header>
+
+  <div class="toolbar">
+    <button id="ingestBtn">Build / Rebuild Index</button>
+    <span id="ingestStatus"></span>
+  </div>
+
+  <div id="ingestResult" class="result-box hidden"></div>
+
+  <div class="qa-card">
+    <div class="input-area">
+      <input type="text" id="question" placeholder="Ask a question about MWI..." autocomplete="off">
+      <button id="sendBtn">Submit</button>
+    </div>
+
+    <div id="output" class="output hidden">
+      <div class="q-label">Question:</div>
+      <div id="qText" class="q-text"></div>
+
+      <div class="a-label">Answer:</div>
+      <div id="aText" class="a-text"></div>
+
+      <div class="e-label">Evidence:</div>
+      <div id="eList" class="e-list"></div>
+    </div>
+
+    <div id="err" class="error hidden"></div>
+  </div>
+
+  <div class="footer">
+    <p>Citations: [DOC: file#p2] &middot; [SQL: table:pk] &middot; [LOG: file:line] &middot; [EMAIL: id] &middot; [SLACK: id]</p>
+    <p>Powered by LangChain, LangGraph, Gemini, ChromaDB, SQLite, FastAPI</p>
+  </div>
+</div>
+<script src="/static/script.js"></script>
+</body>
+</html>

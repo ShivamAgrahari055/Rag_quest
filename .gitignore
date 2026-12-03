@@ -1,0 +1,20 @@
+# Environment / secrets
+.env
+
+# Generated / runtime artifacts
+backend/chroma_db/
+backend/test_chroma/
+__pycache__/
+*.pyc
+*.pyo
+
+# Tool config (not part of project)
+.kilo/
+
+
+# Dataset (cloned separately; do not commit)
+data/mwi_dataset/
+
+# OS
+.DS_Store
+Thumbs.db
