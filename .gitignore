@@ -4,6 +4,7 @@
 # Generated / runtime artifacts
 backend/chroma_db/
 backend/test_chroma/
+backend/test_e2e_chroma/
 __pycache__/
 *.pyc
 *.pyo
