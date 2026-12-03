@@ -7,6 +7,8 @@ built with **LangChain**, **LangGraph**, **Gemini API**, **ChromaDB**, **SQLite*
 
 Every question is handled as a fully independent request — there is **no chat
 memory, no conversation history, no checkpointer, and no persistent chat state**.
+There is also **no pre-built index**: sources are extracted, chunked, and embedded
+only when they match the question, avoiding unnecessary API calls and rate limits.
 
 ## Tech stack
 
@@ -16,7 +18,7 @@ memory, no conversation history, no checkpointer, and no persistent chat state**
 | Web framework | FastAPI + uvicorn |
 | Orchestration | LangChain + LangGraph (stateless) |
 | Embeddings / LLM | Gemini API (`gemini-embedding-2`, `gemini-3.5-flash-lite`) |
-| Vector store | ChromaDB (LangChain integration, persisted to disk) |
+| Vector store | ChromaDB (in-memory, per-query; no persistent index) |
 | Structured queries | SQLite (direct `sqlite3`, no ORM) |
 | Frontend | HTML/CSS/JS |
 
@@ -41,7 +43,7 @@ Rag Quest/
 │   │   ├── __init__.py
 │   │   ├── config.py             # paths, Gemini models, chunk sizes, citation formats
 │   │   ├── extractors/           # one loader per source type
-│   │   │   ├── __init__.py       # load_all() — merges every source
+│   │   │   ├── __init__.py
 │   │   │   ├── base.py           # Document builder + citation strings
 │   │   │   ├── pdf_loader.py     # LangChain PyPDFLoader
 │   │   │   ├── docx_loader.py    # python-docx
@@ -52,12 +54,12 @@ Rag Quest/
 │   │   │   └── sqlite_loader.py  # mwi_enterprise.db rows as Documents
 │   │   ├── merger.py             # merge extracted Documents (dedupe)
 │   │   ├── chunker.py            # RecursiveCharacterTextSplitter
-│   │   ├── vectorstore.py        # Gemini embeddings + ChromaDB
+│   │   ├── vectorstore.py        # Gemini embeddings helper (in-memory ChromaDB)
 │   │   ├── sqlstore.py           # direct SQLite queries -> Documents
-│   │   ├── retriever.py          # hybrid retriever (vector + keyword + SQLite)
+│   │   ├── retriever.py          # on-demand retriever (keyword + SQLite + vector)
 │   │   ├── graph.py              # stateless LangGraph 3-node workflow
 │   │   └── api.py                # FastAPI app
-│   └── chroma_db/                # created on ingest (vector index)
+│   └── chroma_db/                # created temporarily at runtime (gitignored)
 ├── data/
 │   └── mwi_dataset/              # cloned dataset
 └── frontend/
@@ -72,20 +74,28 @@ Rag Quest/
    (PDFs, DOCX, CSV, JSON, emails, Slack, logs, SQLite) and turns each piece
    into a LangChain `Document` that keeps its source metadata (filename, page,
    row ID, line number, email ID, message ID).
-2. **Merge + chunk** — all Documents are merged into one list and split into
-   overlapping chunks so they fit into the embedding model.
-3. **Embed + store** — chunks are embedded with Gemini's `gemini-embedding-2`
-   API and stored in ChromaDB.
-4. **Retrieve** — for each question, the app does:
-   * vector similarity search in ChromaDB,
-   * keyword search for exact IDs/names/amounts (e.g. `CR-208`, `$500`),
-   * direct SQLite lookup when the question mentions a database entity.
-5. **LangGraph (stateless)** — three nodes run in order, with no memory:
-   * **retrieve** — fetch relevant info
+
+2. **On-demand retrieval (per question)** — instead of pre-indexing everything,
+   the app only processes sources relevant to *your* question:
+   * **Keyword matching** — scans raw file contents for keywords/IDs/amounts from
+     your question (e.g. `CR-208`, `monetization`, `payout`) and keeps only
+     matching sources.
+   * **SQLite lookup** — when the question mentions a database entity
+     (employee, payout, incident, creator, …), the app queries SQLite directly.
+   * **Chunk + embed** — only the matching sources are split into chunks and
+     embedded with Gemini's `gemini-embedding-2` API (small batch, within rate
+     limits).
+   * **Vector search** — chunks are searched in a temporary in-memory ChromaDB
+     that is discarded after each question.
+
+3. **LangGraph (stateless)** — three nodes run in order, with no memory:
+   * **retrieve** — fetch relevant info (SQLite + vector search)
    * **process** — combine evidence with citations
-   * **answer** — call Gemini `gemini-1.5-flash` to answer with citations
-6. **FastAPI** — `/ask` takes a question and returns the answer plus evidence;
-   `/ingest` (re)builds the index. Every request is independent.
+   * **answer** — call Gemini `gemini-3.5-flash-lite` to answer with citations
+
+4. **FastAPI** — `/ask` takes a question and returns the answer plus evidence.
+   Every request is independent; submitting a new question performs a fresh
+   retrieval. There is no `/ingest` step.
 
 Citations follow the dataset README:
 * `[DOC: file#p2]` — document page
@@ -152,18 +162,19 @@ Open http://127.0.0.1:8000 in your browser.
 
 ## Usage
 
-1. Click **Build / Rebuild Index** to extract, embed, and index the whole
-   dataset into ChromaDB (this calls the Gemini embeddings API once).
-2. Type a question and click **Submit**. Example questions:
-   * "What is the monetization policy for Partner creators?"
-   * "Who is the VP of Partnerships?"
-   * "What were the total net payouts to creator CR-208?"
-   * "What happened in the Mumbai CDN incident INC-2026-008?"
-   * "Which creators have active DMCA strikes?"
-   * "Which cloud storage bucket caused the PII exposure?"
-3. The answer includes evidence you can verify against the dataset.
-4. Each question is independent — submitting a new question clears the previous
-   result and performs a fresh retrieval.
+Type a question and click **Submit**. Example questions:
+
+* "What is the monetization policy for Partner creators?"
+* "Who is the VP of Partnerships?"
+* "What are the details of employee EMP-001?"
+* "What were the total net payouts to creator CR-208?"
+* "What happened in the Mumbai CDN incident INC-2026-008?"
+* "Which creators have active DMCA strikes?"
+* "Which cloud storage bucket caused the PII exposure?"
+
+The answer includes evidence you can verify against the dataset.
+Each question is independent — submitting a new question clears the previous
+result and performs a fresh retrieval.
 
 ## Running without the frontend (API only)
 
@@ -175,8 +186,10 @@ curl -X POST http://127.0.0.1:8000/ask ^
 
 ## Notes
 
-* The first `/ingest` call embeds every document with the Gemini embedding API.
-  Keep an eye on your Gemini usage/costs.
+* Embeddings use the Gemini free tier (~100 requests/minute). If you ask many
+  questions quickly, you may hit a rate limit — just wait a moment and try
+  again. Each question only embeds the sources that match it, not the whole
+  dataset.
 * Set `GEMINI_API_KEY` as an environment variable or in `.env` (created from
   `.env.example`). The app will not answer questions without a key.
 * `data/mwi_dataset/` is a git clone of the public dataset; it is data, not

@@ -1,9 +1,6 @@
 const API = window.location.origin;
 const questionEl = document.getElementById("question");
 const sendBtn = document.getElementById("sendBtn");
-const ingestBtn = document.getElementById("ingestBtn");
-const ingestStatus = document.getElementById("ingestStatus");
-const ingestResult = document.getElementById("ingestResult");
 const outputEl = document.getElementById("output");
 const errEl = document.getElementById("err");
 const qTextEl = document.getElementById("qText");
@@ -72,25 +69,3 @@ function escapeHtml(t) {
 
 sendBtn.addEventListener("click", ask);
 questionEl.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
-
-async function ingest() {
-  ingestBtn.disabled = true;
-  ingestStatus.textContent = "Indexing dataset...";
-  ingestResult.className = "result-box hidden";
-  try {
-    const res = await fetch(API + "/ingest", { method: "POST" });
-    if (!res.ok) throw new Error("Ingest failed: " + res.status);
-    const data = await res.json();
-    ingestResult.className = "result-box ok";
-    ingestResult.textContent = "Indexed " + data.documents_indexed + " chunks from " + data.status + " sources.";
-    ingestStatus.textContent = "Done.";
-  } catch (err) {
-    ingestResult.className = "result-box err";
-    ingestResult.textContent = err.message;
-    ingestStatus.textContent = "Failed.";
-  } finally {
-    ingestBtn.disabled = false;
-  }
-}
-
-ingestBtn.addEventListener("click", ingest);

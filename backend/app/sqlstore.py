@@ -41,6 +41,21 @@ TABLE_PK = {
 # ID token pattern: e.g. CR-208, EMP-001, PAY-8801, AG-01, INC-2026-008
 ID_RE = re.compile(r"\b(?:CR|EMP|PAY|TXN|AG|INC|STR|OVR|PERM|VWR|PRJ)-\w+\b", re.IGNORECASE)
 
+# Map a question keyword to a SQLite table for structured lookup.
+TABLE_KEYWORDS = {
+    "creators": ["creator", "handle", "tier", "kyc", "ad_split"],
+    "payouts": ["payout", "net_inr", "gross_inr", "paid", "paid_at"],
+    "transactions": ["transaction", "txn", "subscription", "super_crown", "viewer"],
+    "employees": ["employee", "staff", "vp", "manager", "department", "emp_id"],
+    "incidents": ["incident", "severity", "postmortem", "outage"],
+    "agencies": ["agency", "commission"],
+    "dmca_strikes": ["dmca", "copyright", "strike", "takedown"],
+    "fraud_overrides": ["fraud", "override", "whitelist"],
+    "projects": ["project", "target_date", "lead_emp"],
+    "channel_status": ["is_live", "strike_count", "throttle"],
+    "role_permissions": ["permission", "admin", "access"],
+}
+
 
 def rows_to_documents(rows: list, table: str) -> List[Document]:
     docs = []

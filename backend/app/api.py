@@ -3,10 +3,11 @@
 Endpoints:
   GET  /            - serves the HTML/CSS frontend
   POST  /ask        - ask a question; returns answer + evidence
-  POST  /ingest     - (re)build the ChromaDB index from the dataset
   GET   /health     - health check
 
-Stateless: every /ask is an independent request. No conversation history.
+Stateless and on-demand: every /ask is an independent request. No
+conversation history, no pre-built index, no /ingest. Sources are
+extracted, chunked, and embedded only when they match the question.
 """
 from __future__ import annotations
 
@@ -14,11 +15,10 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import List
 
 from app.graph import graph
 from app.config import require_gemini_key, ROOT
-from app import extractors, merger, chunker, vectorstore
 
 
 app = FastAPI(title="MWI RAG Quest - Stateless RAG Q&A over Media Wave Interactive dataset")
@@ -37,11 +37,6 @@ class AskResponse(BaseModel):
     question: str
     answer: str
     evidence: List[EvidenceItem]
-
-
-class IngestResponse(BaseModel):
-    status: str
-    documents_indexed: int
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -70,7 +65,7 @@ def ask(req: AskRequest):
         answer_text = answer_part.replace("Answer:", "").strip()
         for line in evidence_part.strip().splitlines():
             line = line.strip()
-            if not line or line.startswith("-") is False:
+            if not line or not line.startswith("-"):
                 continue
             line = line.lstrip("- ").strip()
             if ": " in line:
@@ -93,16 +88,6 @@ def ask(req: AskRequest):
         answer=answer_text or "Insufficient evidence found in the dataset.",
         evidence=evidence_items,
     )
-
-
-@app.post("/ingest", response_model=IngestResponse)
-def ingest():
-    require_gemini_key()
-    docs = extractors.load_all()
-    merged = merger.merge_documents([docs])
-    chunks = chunker.chunk_documents(merged)
-    vectorstore.build_vectorstore(chunks, reset=True)
-    return IngestResponse(status="indexed", documents_indexed=len(chunks))
 
 
 # Serve frontend static assets (css/js)

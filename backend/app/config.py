@@ -25,8 +25,6 @@ EMAILS_DIR = DATA_DIR / "emails"
 SLACK_DIR = DATA_DIR / "slack"
 LOGS_DIR = DATA_DIR / "logs"
 
-VECTOR_DIR = ROOT / "backend" / "chroma_db"           # persisted ChromaDB
-
 # ---------------------------------------------------------------------------
 # Gemini (API only - no local models)
 # ---------------------------------------------------------------------------
