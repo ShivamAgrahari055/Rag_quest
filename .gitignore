@@ -1,5 +1,6 @@
 # Environment / secrets
 .env
+node_modules/
 
 # Generated / runtime artifacts
 backend/chroma_db/

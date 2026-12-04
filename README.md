@@ -1,196 +1,173 @@
-# MWI RAG Quest — Stateless RAG Q&A over the Media Wave Interactive dataset
+# MWI RAG Quest — Stateless RAG Q&A over the Media Wave Interactive Dataset
 
-A stateless Retrieval-Augmented Generation (RAG) question-answering application
-for the [RAG Quest 2026 dataset](https://github.com/Application-Club-MNNIT/mwi_dataset)
-built with **LangChain**, **LangGraph**, **Gemini API**, **ChromaDB**, **SQLite**,
-**FastAPI** and a small HTML/CSS frontend.
+A stateless Retrieval-Augmented Generation (RAG) question-answering application for the [RAG Quest 2026 dataset](https://github.com/Application-Club-MNNIT/mwi_dataset) built with **Node.js**, **TypeScript**, **Express**, the **Google GenAI SDK (`@google/genai`)**, built-in **`node:sqlite`**, per-query in-memory vector search, and a clean **HTML/CSS/JS** frontend.
 
-Every question is handled as a fully independent request — there is **no chat
-memory, no conversation history, no checkpointer, and no persistent chat state**.
-There is also **no pre-built index**: sources are extracted, chunked, and embedded
-only when they match the question, avoiding unnecessary API calls and rate limits.
+Every question is handled as a fully independent request — there is **no chat memory, no conversation history, and no persistent vector index**. Sources are extracted, chunked, and embedded on demand per query, keeping API usage low and avoiding unnecessary rate limits.
 
-## Tech stack
+---
 
-| Layer | Tool |
-|-------|------|
-| Language | Python 3.12 |
-| Web framework | FastAPI + uvicorn |
-| Orchestration | LangChain + LangGraph (stateless) |
-| Embeddings / LLM | Gemini API (`gemini-embedding-2`, `gemini-3.5-flash-lite`) |
-| Vector store | ChromaDB (in-memory, per-query; no persistent index) |
-| Structured queries | SQLite (direct `sqlite3`, no ORM) |
-| Frontend | HTML/CSS/JS |
+## Tech Stack
 
-## Restrictions honoured
+| Layer | Technology |
+| :--- | :--- |
+| **Runtime** | Node.js 22 (ESM + native TypeScript support) |
+| **Language** | TypeScript (`typescript`, `tsx` for dev) |
+| **Web Server / API** | Express 5 (`server.ts`) |
+| **AI SDK** | `@google/genai` (server-side only) |
+| **Embedding Model** | `gemini-embedding-2` |
+| **Generation Model** | `gemini-3.1-flash-lite` |
+| **Vector Search** | Ephemeral per-query in-memory cosine similarity (`src/vectorstore.ts`) |
+| **Structured Database** | Built-in `node:sqlite` (`DatabaseSync`, read-only over `mwi_enterprise.db`) |
+| **Document Parsers** | `pdfjs-dist` (PDF pages), `mammoth` (DOCX), `csv-parse` (CSV logs), native `fs` / `JSON` (Markdown, `.txt`, `.log`, JSON/JSONL, emails, Slack) |
+| **Configuration** | `dotenv` (`.env` / `GEMINI_API_KEY`) |
+| **Frontend** | Vanilla HTML5, CSS3, and JavaScript (`frontend/`) |
 
-* No Transformers, PyTorch, or TensorFlow.
-* No Hugging Face models.
-* No local embedding or LLM models — all AI calls go through the Gemini API.
-* No chat memory / conversation history / checkpointer.
-* No agents — a single stateless 3-node LangGraph workflow (Retrieve → Process → Answer).
-* APIs only for AI model operations.
+---
 
-## Project layout
+## Key Principles & Constraints Honoured
 
-```
-Rag Quest/
-├── .env.example                  # copy to .env and add GEMINI_API_KEY
+* **Zero local ML models:** No Transformers, PyTorch, TensorFlow, or Hugging Face models — all embeddings and text generation go through the Gemini API.
+* **Server-side API key:** `GEMINI_API_KEY` is accessed strictly on the server via `@google/genai` and never exposed to the browser.
+* **Stateless per request:** No conversation memory, no session checkpointer, and no pre-built persistent vector database.
+* **Automatic dataset bootstrap:** If `data/mwi_dataset` is missing on disk, `src/dataset.ts` automatically clones it on demand.
+
+---
+
+## Project Layout
+
+```text
+.
 ├── README.md
-├── backend/
-│   ├── requirements.txt          # pip install -r backend/requirements.txt
-│   ├── app/
-│   │   ├── __init__.py
-│   │   ├── config.py             # paths, Gemini models, chunk sizes, citation formats
-│   │   ├── extractors/           # one loader per source type
-│   │   │   ├── __init__.py
-│   │   │   ├── base.py           # Document builder + citation strings
-│   │   │   ├── pdf_loader.py     # LangChain PyPDFLoader
-│   │   │   ├── docx_loader.py    # python-docx
-│   │   │   ├── csv_loader.py     # gifting + payment-gateway CSVs
-│   │   │   ├── email_loader.py   # emails.json + attachments
-│   │   │   ├── slack_loader.py   # channels, users, messages
-│   │   │   ├── log_loader.py     # .log files + JSONL audit log
-│   │   │   └── sqlite_loader.py  # mwi_enterprise.db rows as Documents
-│   │   ├── merger.py             # merge extracted Documents (dedupe)
-│   │   ├── chunker.py            # RecursiveCharacterTextSplitter
-│   │   ├── vectorstore.py        # Gemini embeddings helper (in-memory ChromaDB)
-│   │   ├── sqlstore.py           # direct SQLite queries -> Documents
-│   │   ├── retriever.py          # on-demand retriever (keyword + SQLite + vector)
-│   │   ├── graph.py              # stateless LangGraph 3-node workflow
-│   │   └── api.py                # FastAPI app
-│   └── chroma_db/                # created temporarily at runtime (gitignored)
-├── data/
-│   └── mwi_dataset/              # cloned dataset
-└── frontend/
-    ├── index.html                # simple QA interface (not a chatbot)
-    ├── style.css
-    └── script.js
+├── .env.example                  # Environment template (GEMINI_API_KEY=)
+├── package.json                  # Scripts (dev, build, start, lint) & dependencies
+├── tsconfig.json                 # TypeScript configuration (NodeNext / ES2022)
+├── metadata.json                 # App metadata & server-side Gemini capability
+├── server.ts                     # Express server (GET /, GET /health, POST /ask, /static)
+├── src/
+│   ├── config.ts                 # Dataset paths, Gemini model constants, chunk params, citation builders
+│   ├── types.ts                  # Shared TypeScript interfaces (RagDocument, AskResponse, EvidenceItem)
+│   ├── dataset.ts                # Automatic fallback clone of mwi_dataset if missing
+│   ├── sqlstore.ts               # Direct read-only node:sqlite lookups across 11 enterprise tables
+│   ├── chunker.ts                # Recursive text splitter preserving source metadata
+│   ├── gemini.ts                 # @google/genai client, batched embeddings, and retry-enabled generation
+│   ├── vectorstore.ts            # Ephemeral per-query cosine similarity search
+│   ├── retriever.ts              # Two-hop keyword, SQLite, log-summary, and balanced vector retriever
+│   └── graph.ts                  # Stateless 3-step pipeline: Retrieve -> Process -> Answer
+├── frontend/
+│   ├── index.html                # Single-question QA interface
+│   ├── style.css                 # Clean card layout, structured bullet & inline-code styling
+│   └── script.js                 # Calls POST /ask and safely renders formatted answers & evidence
+└── data/
+    └── mwi_dataset/              # Cloned Media Wave Interactive dataset (gitignored)
 ```
 
-## How it works (beginner-friendly)
+---
 
-1. **Extraction** — `extractors/` reads every file type in the dataset
-   (PDFs, DOCX, CSV, JSON, emails, Slack, logs, SQLite) and turns each piece
-   into a LangChain `Document` that keeps its source metadata (filename, page,
-   row ID, line number, email ID, message ID).
+## How It Works
 
-2. **On-demand retrieval (per question)** — instead of pre-indexing everything,
-   the app only processes sources relevant to *your* question:
-   * **Keyword matching** — scans raw file contents for keywords/IDs/amounts from
-     your question (e.g. `CR-208`, `monetization`, `payout`) and keeps only
-     matching sources.
-   * **SQLite lookup** — when the question mentions a database entity
-     (employee, payout, incident, creator, …), the app queries SQLite directly.
-   * **Chunk + embed** — only the matching sources are split into chunks and
-     embedded with Gemini's `gemini-embedding-2` API (small batch, within rate
-     limits).
-   * **Vector search** — chunks are searched in a temporary in-memory ChromaDB
-     that is discarded after each question.
+Each `POST /ask` request runs a stateless 3-stage pipeline (`src/graph.ts`):
 
-3. **LangGraph (stateless)** — three nodes run in order, with no memory:
-   * **retrieve** — fetch relevant info (SQLite + vector search)
-   * **process** — combine evidence with citations
-   * **answer** — call Gemini `gemini-3.5-flash-lite` to answer with citations
+1. **Retrieve (`src/retriever.ts`):**
+   * **Keyword & ID Extraction:** Extracts entity IDs (`CR-208`, `EMP-001`, `INC-2026-008`, `PAY-8801`, etc.), numeric amounts, and meaningful terms (including short acronyms like `pii`, `kyc`, `acl`, `s3`, `cdn`).
+   * **Direct SQLite Lookup (`src/sqlstore.ts`):** Queries matching tables in `mwi_enterprise.db` (`employees`, `creators`, `payouts`, `transactions`, `incidents`, `dmca_strikes`, `agencies`, `fraud_overrides`, `projects`, `channel_status`, `role_permissions`) using `node:sqlite`.
+   * **Second-Hop Entity Discovery:** Scans top first-pass matches for newly uncovered identifiers (such as S3 bucket URIs, filenames, incident IDs, and external IPs) and performs a targeted second pass across all sources.
+   * **Log Aggregation:** Summarizes multi-line log matches (e.g., `cloud_acl_audit.json`) by action and bucket with exact line numbers/ranges and counts so audit patterns aren't lost to truncation.
+   * **Per-Bucket Chunking & Vector Search:** Chunks top documents with balanced per-source caps (staying around ~30 chunks per query to fit comfortably within Gemini's free-tier embedding rate limits), embeds them on the fly with `gemini-embedding-2`, ranks via cosine similarity, and selects a source-diverse context set.
 
-4. **FastAPI** — `/ask` takes a question and returns the answer plus evidence.
-   Every request is independent; submitting a new question performs a fresh
-   retrieval. There is no `/ingest` step.
+2. **Process (`src/graph.ts`):**
+   * Organizes the retrieved SQLite rows, PDF pages, DOCX files, Markdown/text docs, emails, Slack messages, CSVs, and log summaries with exact source metadata (`[DOC: file#p2]`, `[SQL: table:pk]`, `[LOG: file:line]`, `[EMAIL: id]`, `[SLACK: id]`).
 
-Citations follow the dataset README:
-* `[DOC: file#p2]` — document page
-* `[SQL: table:pk]` — database row
-* `[LOG: file:line]` — log line
-* `[EMAIL: id]` — email
-* `[SLACK: id]` — Slack message
+3. **Answer (`src/graph.ts` + `server.ts`):**
+   * Calls `gemini-3.1-flash-lite` to produce a structured bulleted answer and category-grouped supporting evidence, then returns `{ question, answer, evidence }` to the frontend.
 
-## Answer format
+---
 
-Every answer is returned as:
+## Answer & Evidence Format
 
-```
-Question: <user's question>
+Answers are returned and rendered as structured bullet points with bold labels, nested sub-bullets, and inline monospace identifiers, followed by category-grouped **Evidence**:
 
-Answer: <clear response with citations>
+* **Answer:** Concise factual bullets (e.g., exposed bucket, files inside with byte sizes, violated security standard/section, or creator/payout/approver details).
+* **Evidence:** Grouped by source category (e.g., **Policy Document**, **SQLite Database**, **Cloud Audit Log**, **Emails**, **Slack Logs** / **Slack & Emails**) citing exact filenames, page numbers (`#p2`), table primary keys, log line numbers/ranges, and message IDs.
 
-Evidence:
-- <source filename / record ID / page>: <supporting information>
-```
+If no supporting evidence exists in the dataset, the response is:
 
-If the answer cannot be established from the dataset:
-
-```
+```text
 Insufficient evidence found in the dataset.
 ```
 
-## Setup
+---
 
-### 1. Get a Gemini API key
+## Setup & Running Locally
 
-Create an API key at https://makersuite.google.com/app/apikey
+### 1. Prerequisites
 
-### 2. Install dependencies
+* **Node.js 22+** and **npm**
+* A **Gemini API key** (`GEMINI_API_KEY`)
 
-From the `Rag Quest` folder:
+### 2. Install Dependencies
 
-```powershell
-cd backend
-pip install -r requirements.txt
+```bash
+npm install
 ```
 
-### 3. Configure the API key
+### 3. Configure Environment
 
-```powershell
-copy .env.example .env
+Copy `.env.example` to `.env` and add your Gemini API key:
+
+```bash
+cp .env.example .env
 ```
 
-Then edit `.env` and paste your key:
-
-```
-GEMINI_API_KEY=...
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
-### 4. Run the app
+### 4. Run the App
 
-```powershell
-cd backend
-set GEMINI_API_KEY=...
-uvicorn app.api:app --reload
+* **Development mode:**
+  ```bash
+  npm run dev
+  ```
+* **Type-check / build:**
+  ```bash
+  npm run build
+  ```
+* **Production mode:**
+  ```bash
+  npm start
+  ```
+
+The server listens on `http://0.0.0.0:3000`.
+
+---
+
+## API Endpoints
+
+* `GET /` — Serves the web Q&A interface (`frontend/index.html`)
+* `GET /health` — Health check (`{"status":"ok"}`)
+* `POST /ask` — Accepts `{ "question": "..." }` and returns `{ "question", "answer", "evidence" }`
+
+### Example API Request
+
+```bash
+curl -X POST http://127.0.0.1:3000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question":"Which cloud storage bucket caused the PII exposure, what files were inside, and which security standard did it violate?"}'
 ```
 
-Open http://127.0.0.1:8000 in your browser.
+### Example Questions
 
-## Usage
+* *"What is the monetization policy for Partner creators?"*
+* *"Who is the VP of Partnerships?"*
+* *"What are the details of employee EMP-001?"*
+* *"What were the total net payouts to creator CR-208?"*
+* *"What happened in the Mumbai CDN incident INC-2026-008?"*
+* *"Which creators have active DMCA strikes?"*
+* *"Which cloud storage bucket caused the PII exposure, what files were inside, and which security standard did it violate?"*
 
-Type a question and click **Submit**. Example questions:
-
-* "What is the monetization policy for Partner creators?"
-* "Who is the VP of Partnerships?"
-* "What are the details of employee EMP-001?"
-* "What were the total net payouts to creator CR-208?"
-* "What happened in the Mumbai CDN incident INC-2026-008?"
-* "Which creators have active DMCA strikes?"
-* "Which cloud storage bucket caused the PII exposure?"
-
-The answer includes evidence you can verify against the dataset.
-Each question is independent — submitting a new question clears the previous
-result and performs a fresh retrieval.
-
-## Running without the frontend (API only)
-
-```powershell
-curl -X POST http://127.0.0.1:8000/ask ^
-  -H "Content-Type: application/json" ^
-  -d "{\"question\":\"What is the monetization policy for Partner creators?\"}"
-```
+---
 
 ## Notes
 
-* Embeddings use the Gemini free tier (~100 requests/minute). If you ask many
-  questions quickly, you may hit a rate limit — just wait a moment and try
-  again. Each question only embeds the sources that match it, not the whole
-  dataset.
-* Set `GEMINI_API_KEY` as an environment variable or in `.env` (created from
-  `.env.example`). The app will not answer questions without a key.
-* `data/mwi_dataset/` is a git clone of the public dataset; it is data, not
-  source code you wrote.
+* **Rate Limits:** Embeddings use `gemini-embedding-2` (100 requests/minute on the Gemini free tier). Each question caps embedded chunks per source category (~30 chunks total) to minimize quota usage.
+* **Dataset:** `data/mwi_dataset/` is cloned from `https://github.com/Application-Club-MNNIT/mwi_dataset` and is ignored by Git.
